@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pokopia 喜好與屬性圖鑑</title>
+    <style>
+        /* --- 基礎版面設定 --- */
+        body {
+            font-family: "微軟正黑體", "Helvetica Neue", Arial, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+
+        /* --- 搜尋框設計 --- */
+        .search-container {
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        #searchInput {
+            width: 100%;
+            max-width: 500px;
+            padding: 12px 20px;
+            font-size: 16px;
+            border: 2px solid #bdc3c7;
+            border-radius: 25px;
+            outline: none;
+            transition: border-color 0.3s;
+            box-sizing: border-box;
+        }
+
+        #searchInput:focus {
+            border-color: #3498db;
+        }
+
+        /* --- 專長標籤橫向滑動設計 --- */
+        .tags-container {
+            display: flex;
+            gap: 10px;
+            flex-wrap: nowrap; /* 強制不換行 */
+            margin-bottom: 10px;
+            width: 100%;
+            overflow-x: auto; /* 開啟橫向滑動 */
+            -webkit-overflow-scrolling: touch; /* 手機滑動順暢 */
+            scrollbar-width: none; 
+            -ms-overflow-style: none;  
+            padding: 5px 0; 
+        }
+
+        .tags-container::-webkit-scrollbar {
+            display: none; /* 隱藏捲軸 */
+        }
+
+        .skill-tag {
+            flex-shrink: 0; /* 避免被擠扁 */
+            padding: 8px 16px;
+            background-color: #e0e6ed;
+            color: #34495e;
+            border-radius: 20px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 1px solid transparent;
+            user-select: none;
+        }
+
+        .skill-tag:hover {
+            background-color: #cbd5e1;
+        }
+
+        /* 被點選時的藍色樣式 */
+        .skill-tag.active {
+            background-color: #3498db;
+            color: white;
+            border-color: #2980b9;
+            box-shadow: 0 2px 4px rgba(52, 152, 219, 0.3);
+        }
+
+        /* 提示區塊樣式 */
+        #activeFilters {
+            display: none; 
+            text-align: center; 
+            margin-bottom: 20px; 
+            color: #e74c3c; 
+            font-size: 14px;
+        }
+
+        /* --- 表格基礎設定 (電腦版) --- */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            overflow: hidden; 
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background-color: #34495e;
+            color: white;
+            white-space: nowrap;
+        }
+
+        tr:hover {
+            background-color: #f9f9f9;
+        }
+
+        #noResultMessage {
+            text-align: center;
+            padding: 20px;
+            color: #7f8c8d;
+            display: none;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* --- RWD 卡片式排版 (手機版) --- */
+        @media screen and (max-width: 768px) {
+            table thead { display: none; }
+            table, tbody, tr, td { display: block; width: 100%; box-sizing: border-box;}
+            
+            tr {
+                margin-bottom: 15px;
+                background: #fff;
+                border: 1px solid #ddd;
+                border-radius: 8px;
+                box-shadow: 0 2px 5px rgba(0,0,0,0.08);
+                padding: 10px;
+            }
+
+            td {
+                text-align: right; 
+                padding-left: 45%; 
+                position: relative;
+                border-bottom: 1px dashed #eee;
+                min-height: 40px; 
+            }
+
+            td:last-child { border-bottom: 0; }
+
+            td::before {
+                content: attr(data-label); 
+                position: absolute;
+                left: 10px;
+                width: 40%;
+                text-align: left;
+                font-weight: bold;
+                color: #34495e;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Pokopia 喜好與屬性圖鑑</h1>
+    
+    <div class="search-container">
+        <input type="text" id="searchInput" placeholder="支援跳字模糊搜尋 (如: 妙種、水伊布)...">
+    </div>
+
+    <div id="skillTagsContainer" class="tags-container"></div>
+    
+    <div id="activeFilters"></div>
+
+    <table id="dataTable">
+        <thead>
+            <tr>
+                <th>編號</th>
+                <th>名稱</th>
+                <th>屬性</th>
+                <th>專長</th>
+                <th>喜歡的口味</th>
+                <th>喜歡的環境</th>
+                <th>喜歡的事物</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody">
+            </tbody>
+    </table>
+    
+    <div id="noResultMessage">找不到符合條件的精靈。</div>
+
+    <script src="data.js"></script>
+
+    <script>
+      const searchInput = document.getElementById('searchInput');
+        const tableBody = document.getElementById('tableBody');
+        let selectedSkillTags = [];
+
+        // 1. 初始化：把 data.js 裡的資料動態畫成 HTML 表格
+        function renderTable() {
+            // map 會幫我們把陣列裡的每一個物件，轉換成對應的 <tr> 標籤字串
+            tableBody.innerHTML = pokemonData.map(p => `
+                <tr>
+                    <td data-label="編號">${p.id}</td>
+                    <td data-label="名稱">${p.name}</td>
+                    <td data-label="屬性">${p.type}</td>
+                    <td data-label="專長">${p.skill}</td>
+                    <td data-label="喜歡的口味">${p.taste}</td>
+                    <td data-label="喜歡的環境">${p.env}</td>
+                    <td data-label="喜歡的事物">${p.things}</td>
+                </tr>
+            `).join('');
+        }
+
+        // 2. 自動抓取並建立標籤
+        function populateSkillTags() {
+            const tagsContainer = document.getElementById('skillTagsContainer');
+            if(!tagsContainer) return;
+            tagsContainer.innerHTML = ''; 
+            const skillsSet = new Set();
+            
+            // 這次我們直接從 data.js 的資料裡抓專長，速度更快！
+            pokemonData.forEach(p => {
+                if (p.skill && p.skill !== '–' && p.skill !== '-') {
+                    p.skill.split('、').forEach(s => skillsSet.add(s.trim()));
+                }
+            });
+
+            // 建立「全部」按鈕
+            const allTag = document.createElement('div');
+            allTag.className = 'skill-tag active'; 
+            allTag.id = 'tag-all';
+            allTag.textContent = '全部';
+            allTag.addEventListener('click', () => {
+                selectedSkillTags = []; 
+                updateTagsUI();
+                filterTable();
+            });
+            tagsContainer.appendChild(allTag);
+
+            // 建立各專長按鈕
+            Array.from(skillsSet).sort().forEach(skill => {
+                if (skill) {
+                    const tag = document.createElement('div');
+                    tag.className = 'skill-tag';
+                    tag.dataset.value = skill; 
+                    tag.textContent = skill;
+                    
+                    tag.addEventListener('click', function() {
+                        const index = selectedSkillTags.indexOf(skill);
+                        if (index > -1) {
+                            selectedSkillTags.splice(index, 1); 
+                        } else {
+                            selectedSkillTags.push(skill); 
+                        }
+                        updateTagsUI();
+                        filterTable(); 
+                    });
+                    tagsContainer.appendChild(tag);
+                }
+            });
+        }
+
+        // 3. 更新標籤UI與提示文字
+        function updateTagsUI() {
+            const allTag = document.getElementById('tag-all');
+            const otherTags = document.querySelectorAll('.skill-tag:not(#tag-all)');
+            const activeFiltersDiv = document.getElementById('activeFilters');
+
+            if (selectedSkillTags.length === 0) {
+                if(allTag) allTag.classList.add('active');
+                otherTags.forEach(t => t.classList.remove('active'));
+                if(activeFiltersDiv) activeFiltersDiv.style.display = 'none';
+            } else {
+                if(allTag) allTag.classList.remove('active');
+                otherTags.forEach(t => {
+                    if (selectedSkillTags.includes(t.dataset.value)) {
+                        t.classList.add('active');
+                    } else {
+                        t.classList.remove('active');
+                    }
+                });
+
+                if(activeFiltersDiv) {
+                    activeFiltersDiv.style.display = 'block';
+                    activeFiltersDiv.innerHTML = `
+                        <strong>✔️ 已套用專長：</strong> ${selectedSkillTags.join('、')} 
+                        <span style="color:#3498db; cursor:pointer; margin-left:10px; text-decoration:underline;" onclick="clearAllTags()">[清除全部]</span>
+                    `;
+                }
+            }
+        }
+
+        window.clearAllTags = function() {
+            selectedSkillTags = [];
+            updateTagsUI();
+            filterTable();
+        };
+
+        function escapeRegExp(string) {
+            return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
+        }
+
+        // 4. 執行雙重篩選 (此時 DOM 已經被 renderTable 生成)
+        function filterTable() {
+            const rawSearchText = searchInput.value.toLowerCase().replace(/\s+/g, '');
+            const fuzzySearchPattern = rawSearchText.split('').map(escapeRegExp).join('.*');
+            const fuzzyRegex = new RegExp(fuzzySearchPattern, 'i');
+            
+            let hasVisibleRow = false;
+            const currentRows = tableBody.querySelectorAll('tr');
+
+            currentRows.forEach(row => {
+                const rowText = row.textContent.toLowerCase();
+                const skillCellText = row.cells[3] ? row.cells[3].textContent : '';
+                
+                const matchesText = fuzzyRegex.test(rowText);
+                const matchesSkill = selectedSkillTags.length === 0 || selectedSkillTags.some(tag => skillCellText.includes(tag));
+
+                if (matchesText && matchesSkill) {
+                    row.style.display = '';
+                    hasVisibleRow = true;
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+
+            const noResultMsg = document.getElementById('noResultMessage');
+            if(noResultMsg) noResultMsg.style.display = hasVisibleRow ? 'none' : 'block';
+        }
+
+        // 5. 綁定事件與滑鼠滾輪優化
+        if(searchInput) searchInput.addEventListener('input', filterTable); 
+
+        const tagsContainerGlobal = document.getElementById('skillTagsContainer');
+        if(tagsContainerGlobal) {
+            tagsContainerGlobal.addEventListener('wheel', function(event) {
+                if (event.deltaY !== 0) {
+                    event.preventDefault(); 
+                    this.scrollLeft += event.deltaY; 
+                }
+            }, { passive: false });
+        }
+
+        // 網頁載入時的執行順序：先畫出表格 -> 產生標籤 -> 執行篩選
+        window.onload = function() {
+            renderTable();
+            populateSkillTags();
+            filterTable();
+        };
+    </script>
+</body>
+</html>
